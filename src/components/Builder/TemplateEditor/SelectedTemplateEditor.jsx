@@ -1,80 +1,95 @@
 "use client";
 
 import React from "react";
-import { useSelector } from "react-redux";
+import { useSelector, useDispatch } from "react-redux";
 import { useDroppable } from "@dnd-kit/core";
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { updateTemplate } from "@/store/Template/templateSlice";
+import EmptyState from "./EmptyState";
+import SectionCard from "./SectionCard";
 
-const SelectedTemplateEditor = () => {
+const SelectedTemplateEditor = ({ onNew }) => {
+  const dispatch = useDispatch();
   const templates = useSelector((state) => state.template.templates);
   const selectedTemplateId = useSelector(
-    (state) => state.template.selectedTemplateId
+    (state) => state.template.selectedTemplateId,
   );
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId);
 
-  const { setNodeRef, isOver } = useDroppable({
-    id: "canvas-drop",
-  });
+  const { setNodeRef, isOver } = useDroppable({ id: "canvas-drop" });
 
   if (!selectedTemplate) {
-    return <div className="mt-6 text-gray-500">No template selected.</div>;
+    return <EmptyState onNew={onNew} />;
   }
+
+  const commit = (sections) =>
+    dispatch(updateTemplate({ ...selectedTemplate, sections }));
+
+  const updateSection = (sectionId, changes) =>
+    commit(
+      selectedTemplate.sections.map((s) =>
+        s.id === sectionId ? { ...s, ...changes } : s,
+      ),
+    );
+
+  const deleteSection = (sectionId) =>
+    commit(selectedTemplate.sections.filter((s) => s.id !== sectionId));
+
+  const fieldsOf = (sectionId) =>
+    selectedTemplate.sections.find((s) => s.id === sectionId)?.fields ?? [];
+
+  const updateField = (sectionId, fieldId, changes) =>
+    updateSection(sectionId, {
+      fields: fieldsOf(sectionId).map((f) =>
+        f.id === fieldId ? { ...f, ...changes } : f,
+      ),
+    });
+
+  const deleteField = (sectionId, fieldId) =>
+    updateSection(sectionId, {
+      fields: fieldsOf(sectionId).filter((f) => f.id !== fieldId),
+    });
+
+  const hasSections = selectedTemplate.sections.length > 0;
 
   return (
     <div
       ref={setNodeRef}
-      className={`p-4 min-h-[300px] border-2 border-dashed rounded ${
-        isOver ? "border-blue-500 bg-blue-50" : "border-gray-300"
-      }`}
+      className={`p-4 border-2 border-dashed rounded ${
+        hasSections ? "min-h-[200px]" : "min-h-[80vh]"
+      } ${isOver ? "border-blue-500 bg-blue-50" : "border-gray-300"}`}
     >
-      {selectedTemplate.sections.length === 0 && (
-        <p className="text-center text-gray-400">
+      {!hasSections && (
+        <div className="flex items-center justify-center text-center text-gray-400 min-h-[70vh]">
           Drag section styles (H1, H2, H3) here to get started
-        </p>
+        </div>
       )}
 
-      <div className="space-y-4 mt-2">
-        {selectedTemplate.sections.map((section) => (
-          <DroppableSection key={section.id} section={section} />
-        ))}
-      </div>
+      <SortableContext
+        items={selectedTemplate.sections.map((s) => s.id)}
+        strategy={verticalListSortingStrategy}
+      >
+        <div className="space-y-4 mt-2">
+          {selectedTemplate.sections.map((section) => (
+            <SectionCard
+              key={section.id}
+              section={section}
+              onChange={(changes) => updateSection(section.id, changes)}
+              onDelete={() => deleteSection(section.id)}
+              onFieldChange={(fieldId, changes) =>
+                updateField(section.id, fieldId, changes)
+              }
+              onFieldDelete={(fieldId) => deleteField(section.id, fieldId)}
+            />
+          ))}
+        </div>
+      </SortableContext>
     </div>
   );
 };
 
 export default SelectedTemplateEditor;
-
-const DroppableSection = ({ section }) => {
-  const { setNodeRef, isOver } = useDroppable({ id: section.id });
-
-  const getHeadingClass = () => {
-    switch (section.style) {
-      case "H1":
-        return "text-2xl font-bold";
-      case "H2":
-        return "text-xl font-semibold";
-      case "H3":
-        return "text-lg font-medium";
-      default:
-        return "text-base font-normal";
-    }
-  };
-
-  return (
-    <div
-      ref={setNodeRef}
-      className={`border border-gray-300 rounded p-4 bg-white shadow-sm transition ${
-        isOver ? "ring-2 ring-blue-400" : ""
-      }`}
-    >
-      <h3 className={`${getHeadingClass()} mb-2`}>{section.title}</h3>
-      <ul className="mt-2 space-y-2">
-        {section.fields.map((field) => (
-          <li key={field.id} className="bg-gray-100 p-2 rounded">
-            <strong>{field.label}</strong> ({field.type})
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-};

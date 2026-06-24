@@ -11,7 +11,7 @@ const templateSlice = createSlice({
   initialState,
   reducers: {
     addTemplate: (state, action) => {
-      if (state.templates.length <= 5) {
+      if (state.templates.length < 5) {
         state.templates.push(action.payload);
         saveTemplatesToStorage(state.templates);
       }
